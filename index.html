@@ -17,7 +17,7 @@
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
         .card { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.07); display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.2s; }
         .card:hover { transform: translateY(-4px); }
-        .card img { width: 100%; height: 190px; object-fit: cover; background: #e8eaf6; }
+        .card img { width: 100%; height: 200px; object-fit: cover; background: #e8eaf6; }
         .card-body { padding: 18px; }
         .card-body h3 { font-size: 1.15rem; color: #1a237e; margin-bottom: 6px; }
         .card-body p { font-size: 0.9rem; color: #546e7a; margin-bottom: 12px; }
@@ -43,7 +43,7 @@
 
 <div class="container">
     <h2 class="section-title">Featured Products &amp; Price List</h2>
-    <div id="productGrid" class="grid"></div>
+    <div id="productGrid" class="grid"><p style="text-align:center;color:#607d8b;">Loading latest products...</p></div>
 </div>
 
 <footer>
@@ -51,21 +51,49 @@
 </footer>
 
 <script>
-    const products = [
-        { name: "T900 Ultra Smart Watch (Series 9)", desc: "2.09-inch HD Display, Bluetooth Calling, Fitness Tracker & Wireless Charging.", oldPrice: "Rs. 2,800", price: "Rs. 1,850", img: "https://placehold.co/400x250/1a237e/ffffff?text=T900+Smart+Watch" },
-        { name: "M10 TWS Wireless Earbuds + Powerbank", desc: "LED Digital Battery Display, Noise Reduction, Touch Control & 2000mAh Case.", oldPrice: "Rs. 2,200", price: "Rs. 1,350", img: "https://placehold.co/400x250/1a237e/ffffff?text=M10+TWS+Earbuds" },
-        { name: "Rechargeable LED Touch Emergency Lamp", desc: "3 Brightness Modes, USB Rechargeable, Ideal for Karachi Load-Shedding.", oldPrice: "Rs. 1,500", price: "Rs. 950", img: "https://placehold.co/400x250/1a237e/ffffff?text=LED+Touch+Lamp" },
-        { name: "3-in-1 Fast Charging Braided Cable (120W)", desc: "Type-C, Micro USB & Lightning Heavy-Duty Metal Head Fast Data Cable.", oldPrice: "Rs. 850", price: "Rs. 499", img: "https://placehold.co/400x250/1a237e/ffffff?text=120W+3-in-1+Cable" },
-        { name: "Bike & Car Waterproof Mobile Holder", desc: "360-Degree Rotation, Strong Grip, Touch-Sensitive Rainproof Cover.", oldPrice: "Rs. 1,200", price: "Rs. 750", img: "https://placehold.co/400x250/1a237e/ffffff?text=Mobile+Holder" },
-        { name: "Portable Mini USB Juicer Blender", desc: "6-Blade Rechargeable Fruit Blender Bottle for Home, Gym & Travel.", oldPrice: "Rs. 2,500", price: "Rs. 1,650", img: "https://placehold.co/400x250/1a237e/ffffff?text=Mini+USB+Juicer" }
-    ];
+    function parseCSV(text) {
+        const rows = [];
+        let row = [], col = "", inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i], next = text[i + 1];
+            if (c === '"' && inQuotes && next === '"') { col += '"'; i++; }
+            else if (c === '"') { inQuotes = !inQuotes; }
+            else if (c === ',' && !inQuotes) { row.push(col.trim()); col = ""; }
+            else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
+                if (c === '\r') i++;
+                row.push(col.trim()); rows.push(row); row = []; col = "";
+            } else { col += c; }
+        }
+        if (col.length > 0 || row.length > 0) { row.push(col.trim()); rows.push(row); }
+        return rows;
+    }
 
-    const grid = document.getElementById("productGrid");
-    products.forEach(p => {
-        const text = "Assalam-o-Alaikum Karachi Gadget Store! Mujhe yeh product order karni hai: " + p.name + " (" + p.price + "). Please delivery details share karein.";
-        const msg = encodeURIComponent(text);
-        grid.innerHTML += '<div class="card"><img src="' + p.img + '" alt="' + p.name + '"><div class="card-body"><h3>' + p.name + '</h3><p>' + p.desc + '</p><div class="price-box"><span class="old-price">' + p.oldPrice + '</span><span class="new-price">' + p.price + '</span></div><a href="https://wa.me/923212357096?text=' + msg + '" target="_blank" class="wa-order">Order on WhatsApp</a></div></div>';
-    });
+    function fmtPrice(val) {
+        if (!val) return "";
+        return val.toLowerCase().startsWith("rs") ? val : "Rs. " + val;
+    }
+
+    async function loadProducts() {
+        const grid = document.getElementById("productGrid");
+        try {
+            const res = await fetch("https://docs.google.com/spreadsheets/d/e/2PACX-1vROwiHFKgy6GhNhN9QV4c1t3kIcDeMlVg2ywOw46P9tQrx4OQjxWT9PIHstvElG0BoEIRvRlqXvSDRP/pub?gid=0&single=true&output=csv");
+            const csv = await res.text();
+            const rows = parseCSV(csv).slice(1).filter(r => r[0]);
+            grid.innerHTML = "";
+            rows.forEach(r => {
+                const name = r[0] || "";
+                const desc = r[1] || "";
+                const oldP = fmtPrice(r[2]);
+                const newP = fmtPrice(r[3]);
+                const img = r[4] ? r[4] : "https://placehold.co/400x250/1a237e/ffffff?text=" + encodeURIComponent(name);
+                const msg = encodeURIComponent("Assalam-o-Alaikum Karachi Gadget Store! Mujhe yeh product order karni hai: " + name + " (" + newP + "). Please delivery details share karein.");
+                grid.innerHTML += '<div class="card"><img src="' + img + '" alt="' + name + '"><div class="card-body"><h3>' + name + '</h3><p>' + desc + '</p><div class="price-box"><span class="old-price">' + oldP + '</span><span class="new-price">' + newP + '</span></div><a href="https://wa.me/923212357096?text=' + msg + '" target="_blank" class="wa-order">Order on WhatsApp</a></div></div>';
+            });
+        } catch (e) {
+            grid.innerHTML = "<p style='text-align:center;color:red;'>Unable to load products right now.</p>";
+        }
+    }
+    loadProducts();
 </script>
 
 </body>
